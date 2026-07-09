@@ -1,0 +1,49 @@
+services:
+  bot:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    command: sh -c "alembic upgrade head && python bot.py"
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:${WEB_PORT:-8080}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped  # Контейнер будет подниматься сам после перезагрузки
+    ports:
+      - "127.0.0.1:5432:5432"  # База доступна только локально внутри сервера
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    shm_size: 128mb
+    volumes:
+      - postgres_data:/var/lib/postgresql/data  # Правильный путь для сохранения данных
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  # Оставляем pgAdmin, но его пароли тоже прячем
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8082:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD}
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - postgres
+
+
+volumes:
+  postgres_data:
+  pgadmin_data:

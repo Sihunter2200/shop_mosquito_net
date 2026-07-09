@@ -1,0 +1,13 @@
+.env
+.venv
+.git
+.DS_Store
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.mypy_cache
+.ruff_cache
+postgres_data
+pgadmin_data
