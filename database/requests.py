@@ -1,8 +1,10 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
+from sqlalchemy import and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select, update, func
 
 from database.models import Tariff, User, CartItem, Order
 from enums.roles import UserRole
@@ -162,3 +164,71 @@ async def mark_order_paid(
     order.paid_at = datetime.now(UTC)
     await session.execute(delete(CartItem).where(CartItem.user_tg_id == order.user_tg_id))
     await session.commit()
+
+
+async def get_count_users(session: AsyncSession) -> int:
+    stmt = select(func.count(User.id))
+    return await session.scalar(stmt) or 0
+
+
+async def get_users_today(session: AsyncSession) -> int:
+    tz = ZoneInfo('Europe/Moscow')
+    now = datetime.now(tz)
+    start_of_today = datetime.combine(now.date(), time.min, tzinfo=tz)
+
+    stmt = select(func.count(User.id)).where(User.created_at>=start_of_today)
+
+    today_count = await session.scalar(stmt)
+
+    return today_count or 0
+
+
+async def get_users_week(session: AsyncSession) -> int:
+    tz = ZoneInfo('Europe/Moscow')
+    now = datetime.now(tz)
+    start_of_today = datetime.combine(now.date(), time.min, tzinfo=tz)
+
+    start_week_ago = start_of_today - timedelta(days=7)
+
+    stmt = select(func.count(User.id)).where(User.created_at>=start_week_ago)
+
+    week_count = await session.scalar(stmt)
+
+    return week_count or 0
+
+
+async def get_count_paying_users(session: AsyncSession) -> int:
+    tz = ZoneInfo("Europe/Moscow")
+    now = datetime.now(tz)
+
+    start_of_today = datetime.combine(now.date(), time.min, tzinfo=tz)
+    start_of_week_ago = start_of_today - timedelta(days=7)
+
+
+    stmt_all = select(func.count(func.distinct(Order.user_tg_id))).where(Order.status=='paid')
+
+    all_time_count = await session.scalar(stmt_all) or 0
+
+
+    stmt_today = (select(func.count(func.distinct(Order.user_tg_id))).where(
+        and_(
+            Order.status=='paid',
+            Order.paid_at>=start_of_today
+            )
+        )
+    )
+    today_count = await session.scalar(stmt_today) or 0
+
+
+    stmt_week = (
+        select(func.count(func.distinct(Order.user_tg_id)))
+        .where(
+            and_(
+                Order.status == 'paid',
+                Order.paid_at >= start_of_week_ago
+            )
+        )
+    )
+    week_count = await session.scalar(stmt_week) or 0
+
+    return all_time_count, week_count, today_count

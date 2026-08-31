@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import logging
+
 from aiogram.enums import ContentType
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from aiogram_dialog import Dialog, DialogManager, StartMode, Window
 from aiogram_dialog.widgets.input import ManagedTextInput, MessageInput, TextInput
-from aiogram_dialog.widgets.kbd import Back, Button, Column, Select
+from aiogram_dialog.widgets.kbd import Back, Button, Column, Select, Url
 from aiogram_dialog.widgets.text import Const, Format
-from sqlalchemy import select
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from database.models import CartItem
 from database.requests import (
@@ -23,6 +26,7 @@ from utils.robokassa import build_payment_url
 
 DELIVERY_PRICE = 1500
 ADD_PRODUCT_HINT = "Для добавления нового товара нажмите /start и выберите нужный товар."
+logger = logging.getLogger(__name__)
 
 
 async def _get_cart_items(
@@ -310,6 +314,11 @@ async def on_pay_click(
         description=f"Заказ #{order.id} москитных сеток и рулонных штор",
         is_test=config.payment.robokassa_is_test,
         payment_url=config.payment.robokassa_payment_url,
+    )
+    logger.info(
+        "Robokassa payment URL created for order #%s in %s mode",
+        order.id,
+        "TEST" if config.payment.robokassa_is_test else "LIVE",
     )
     keyboard = InlineKeyboardMarkup(
         inline_keyboard=[

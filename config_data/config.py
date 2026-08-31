@@ -1,4 +1,6 @@
 from dataclasses import dataclass
+import socket
+
 from environs import Env
 
 @dataclass
@@ -68,6 +70,19 @@ def _optional_int(value: str) -> int | None:
     value = value.strip()
     return int(value) if value else None
 
+
+def _db_host_for_runtime(host: str) -> str:
+    if host != "postgres":
+        return host
+
+    try:
+        socket.getaddrinfo(host, None)
+    except socket.gaierror:
+        return "localhost"
+
+    return host
+
+
 def load_config(path: str | None = None) -> Config:
     env = Env()
     env.read_env(path)
@@ -86,7 +101,7 @@ def load_config(path: str | None = None) -> Config:
             # asyncpg для асинхронной работы
             dsn=(
                 f"postgresql+asyncpg://{env('DB_USER')}:{env('DB_PASSWORD')}"
-                f"@{env('DB_HOST')}:{env('DB_PORT')}/{env('DB_NAME')}"
+                f"@{_db_host_for_runtime(env('DB_HOST'))}:{env('DB_PORT')}/{env('DB_NAME')}"
             ),
             is_echo=env.bool('DB_IS_ECHO'),
         ),

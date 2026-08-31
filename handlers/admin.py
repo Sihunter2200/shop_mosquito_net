@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from html import escape
 
 from aiogram import Bot, Router
 from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
@@ -14,6 +13,7 @@ from config_data.config import load_config
 from database.models import Tariff
 from enums.roles import UserRole
 from filters import RoleFilter
+from database import requests
 
 
 admin_router = Router()
@@ -27,12 +27,12 @@ async def set_price_command(
     session_maker: async_sessionmaker[AsyncSession],
 ) -> None:
     if not command.args:
-        await message.answer("Формат: /set_price &lt;key&gt; &lt;new_price&gt;")
+        await message.answer("Формат: /set_price [key] [new_price]")
         return
 
     parts = command.args.split(maxsplit=1)
     if len(parts) != 2:
-        await message.answer("Формат: /set_price &lt;key&gt; &lt;new_price&gt;")
+        await message.answer("Формат: /set_price [key] [new_price]")
         return
 
     tariff_key, raw_price = parts
@@ -45,17 +45,13 @@ async def set_price_command(
     async with session_maker() as session:
         tariff = await session.scalar(select(Tariff).where(Tariff.key == tariff_key))
         if tariff is None:
-            await message.answer(
-                f"Тариф с ключом <code>{escape(tariff_key)}</code> не найден."
-            )
+            await message.answer(f"Тариф с ключом `{tariff_key}` не найден.")
             return
 
         tariff.price = new_price
         await session.commit()
 
-    await message.answer(
-        f"Цена тарифа <code>{escape(tariff_key)}</code> обновлена: {new_price} руб."
-    )
+    await message.answer(f"Цена тарифа `{tariff_key}` обновлена: {new_price} руб.")
 
 
 @admin_router.message(Command("admin_panel"), RoleFilter([UserRole.ADMIN]))
@@ -69,7 +65,7 @@ async def admin_panel_command(
 
     if tariffs:
         tariff_lines = [
-            f"<code>{escape(tariff.key)}</code> — {escape(tariff.name)}: {tariff.price} руб."
+            f"{tariff.key} — {tariff.name}: {tariff.price} руб."
             for tariff in tariffs
         ]
         tariffs_text = "\n".join(tariff_lines)
@@ -79,10 +75,29 @@ async def admin_panel_command(
     await message.answer(
         "🛠 Админ-панель\n\n"
         "Изменить цену:\n"
-        "/set_price &lt;ключ_тарифа&gt; &lt;новая_цена&gt;\n\n"
+        "/set_price [ключ_тарифа] [новая_цена]\n\n"
         "Текущие тарифы:\n"
         f"{tariffs_text}"
     )
+
+
+@admin_router.message(Command('stats'), RoleFilter([UserRole.ADMIN]))
+async def stats_command(message: Message, session_maker: async_sessionmaker[AsyncSession]):
+    async with session_maker() as session:
+        total_count = await requests.get_count_users(session=session)
+        today_count = await requests.get_users_today(session=session)
+        week_count = await requests.get_users_week(session=session)
+        pay_all_time, pay_week, pay_today = await requests.get_count_paying_users(session=session)
+
+    await message.answer(f'Всего пользователей в базе данных: {total_count}\n'
+                        f'Новых пользователей за сегодня: {today_count}\n'
+                        f'Новых пользователей за неделю: {week_count}\n'
+                        f'Пользователи, оплатившие покупку за всё время: {pay_all_time}\n'
+                        f'Пользователи, оплатившие покупку в течение недели: {pay_week}\n'
+                        f'Пользователи, оплатившие покупку в течение дня: {pay_today}\n')
+
+
+
 
 
 async def set_bot_commands(bot: Bot) -> None:
@@ -115,6 +130,7 @@ async def set_bot_commands(bot: Bot) -> None:
                     BotCommand(command="start", description="Главное меню"),
                     BotCommand(command="set_price", description="Изменить цену тарифа"),
                     BotCommand(command="admin_panel", description="Админ-панель"),
+                    BotCommand(command='stats', description='Вывод статистика о кол-во пользоватей')
                 ],
                 scope=BotCommandScopeChat(chat_id=admin_id),
             )

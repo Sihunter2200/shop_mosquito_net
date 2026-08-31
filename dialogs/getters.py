@@ -4,9 +4,11 @@ from aiogram.types import User
 from aiogram import html
 from fluentogram import TranslatorRunner
 from aiogram.enums import ContentType
+from sqlalchemy import select
 
 from database.db import async_session
 from database import requests
+from database.models import CartItem
 
 
 MOSQUITO_CANVAS_IMAGE = "assets/images/mosquito_mesh_types.jpg"
@@ -144,8 +146,8 @@ async def enter_roller_width_length(dialog_manager: DialogManager,
 
 async def get_cart_and_cost(dialog_manager: DialogManager, i18n: TranslatorRunner, **kwargs):
     # 1. Достаем сохраненные размеры (они у нас в см)
-    width_cm = int(round(dialog_manager.dialog_data.get('width_m', 0)))
-    height_cm = int(round(dialog_manager.dialog_data.get('height_m', 0)))
+    width_cm = dialog_manager.dialog_data.get('width_m', 0)
+    height_cm = dialog_manager.dialog_data.get('height_m', 0)
     canvas_type = dialog_manager.dialog_data.get('canvas_type') # 'classic', 'anticat' etc.
 
     # 2. Переводим в метры и считаем реальную площадь
@@ -162,7 +164,7 @@ async def get_cart_and_cost(dialog_manager: DialogManager, i18n: TranslatorRunne
         price_per_meter = await requests.get_canvas_price_from_db(session, canvas_type)
 
     # 5. Считаем итоговую стоимость изделия
-    product_cost = int(round(calculated_area * price_per_meter))
+    product_cost = int(calculated_area * price_per_meter)
 
     # Сохраняем стоимость в dialog_data, чтобы потом использовать при оформлении заказа
     dialog_manager.dialog_data['total_cost'] = product_cost
@@ -238,3 +240,49 @@ async def get_roller_blind_cart_and_cost(dialog_manager: DialogManager, i18n: Tr
 async def about_us_getter(dialog_manager: DialogManager, i18n: TranslatorRunner, **kwargs):
     return {'about_shop': i18n.about.shop(),
             'back': i18n.back()}
+
+
+async def cart_getter(dialog_manager: DialogManager, **kwargs):
+    # Достаем сессию БД из middleware (обычная практика для aiogram)
+    session = dialog_manager.middleware_data.get("session")
+    user_id = dialog_manager.event.from_user.id
+
+    # 1. Получаем все товары этого юзера из базы
+    stmt = select(CartItem).where(CartItem.user_tg_id == user_id).order_by(CartItem.id)
+    result = await session.execute(stmt)
+    cart_items = result.scalars().all()
+
+    # 2. Формируем текст корзины и считаем итоговую стоимость
+    total_price = 0
+    text_lines = []
+    items_for_buttons = []
+
+    for idx, item in enumerate(cart_items, 1):
+        item_total = item.price * item.quantity
+        total_price += item_total
+
+        # Строка для текстового описания корзины
+        text_lines.append(
+            f"{idx}. {item.item_type} ({item.color}) — {item.width}x{item.height}\n"
+            f"   {item.quantity} шт. x {item.price}₽ = {item_total}₽"
+        )
+
+        # Данные, которые мы скормим кнопкам "+"
+        items_for_buttons.append({
+            "id": str(item.id), # aiogram_dialog любит строковые ID для callback_data
+            "display_name": f"{item.item_type} ({item.color})",
+            "quantity": item.quantity
+        })
+
+    # Если корзина пустая — выводим одно, если есть товары — другое
+    if text_lines:
+        cart_text = "🛒 **Ваша корзина:**\n\n" + "\n\n".join(text_lines)
+    else:
+        cart_text = "🛒 Ваша корзина пока пуста."
+
+    return {
+        "cart_text": cart_text,
+        "total_price": total_price,
+        "items": items_for_buttons,
+        "is_not_empty": len(items_for_buttons) > 0 # Флаг для скрытия кнопок оформления
+    }

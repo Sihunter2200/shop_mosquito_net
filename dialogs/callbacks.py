@@ -1,5 +1,5 @@
 from aiogram_dialog import DialogManager
-from aiogram.types import Message, CallbackQuery
+from aiogram.types import FSInputFile, InputMediaPhoto, Message, CallbackQuery
 from aiogram_dialog.widgets.input import ManagedTextInput
 from aiogram_dialog.widgets.kbd import Button
 
@@ -11,6 +11,16 @@ from config_data.config import load_config
 from database import requests
 from handlers.support import exit_support_keyboard
 from services.managers import send_manager_message
+
+ROLLER_FABRIC_IMAGES = [
+    ("Белый 50%", "assets/images/fabric_white_50.png"),
+    ("Бежевый 50%", "assets/images/fabric_beige_50.png"),
+    ("Коричневый 50%", "assets/images/fabric_brown_50.png"),
+    ("Белый блекаут", "assets/images/fabric_white_blackout.png"),
+    ("Бежевый блекаут", "assets/images/fabric_beige_blackout.png"),
+    ("Коричневый блекаут", "assets/images/fabric_brown_blackout.png"),
+]
+
 
 async def grid_selection(callback: CallbackQuery, button: Button, dialog_manager: DialogManager):
     await dialog_manager.start(states.Mosquito_netSG.instruction)
@@ -47,12 +57,12 @@ async def commun_operator(callback: CallbackQuery, button: Button, dialog_manage
 
     await send_manager_message(
         callback.bot,
-        (
-            "Покупатель запросил помощь менеджера\n\n"
-            f"Имя: {user.full_name}\n"
-            f"Username: {username}\n"
-            f"Telegram ID: {user.id}"
-        ),
+            (
+                "Покупатель запросил помощь менеджера\n\n"
+                f"Имя: {user.full_name}\n"
+                f"Username: {username}\n"
+                f"Telegram ID: {user.id}"
+            ),
     )
 
     await callback.message.answer(
@@ -114,6 +124,15 @@ async def select_chain_side(callback: CallbackQuery, button: Button, dialog_mana
 
     await callback.answer()
 
+    media = [
+        InputMediaPhoto(
+            media=FSInputFile(path),
+            caption="Образцы тканей для рулонных штор" if index == 0 else None,
+        )
+        for index, (_, path) in enumerate(ROLLER_FABRIC_IMAGES)
+    ]
+    await callback.bot.send_media_group(chat_id=callback.from_user.id, media=media)
+
     await dialog_manager.switch_to(state=states.Roller_blindSG.fabric_choice)
 
 
@@ -126,10 +145,10 @@ async def select_roller_fabric(callback: CallbackQuery, button: Button, dialog_m
 
 
 async def on_dimensions_success(message: Message, widget: ManagedTextInput, dialog_manager: DialogManager, value: tuple[float, float]):
-    width_mm, height_mm = value
+    width, height = value
 
-    dialog_manager.dialog_data['width_m'] = width_mm / 10
-    dialog_manager.dialog_data['height_m'] = height_mm / 10
+    dialog_manager.dialog_data['width_m'] = width
+    dialog_manager.dialog_data['height_m'] = height
 
     i18n = dialog_manager.middleware_data.get('i18n')
 

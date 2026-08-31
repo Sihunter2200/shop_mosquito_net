@@ -57,7 +57,7 @@ mosquito_dialog = Dialog(
     ),
 
     Window(Format('{total_cost_text}'),
-            Button(Format('{add_to_cart}'), id='add_to_cart', on_click=callback_button.add_tovar_to_cart),
+            Button(Format('{add_to_cart}'), id='add_to_cart', on_click=callback_button.add_tovar_to_cart, when='item_not_added'),
             Button(Format('{go_to_cart}'), id='go_to_cart_after_mosquito', on_click=callback_button.go_to_cart, when='item_added'),
         getter=getter_dialog.get_cart_and_cost,
         state=states.Mosquito_netSG.total_cost_cart
@@ -89,7 +89,6 @@ roller_blind_dialog = Dialog(
     ),
 
     Window(Format('{choice_fabric_b}'),
-            DynamicMedia("media"),
             Button(Format('{fabric_white_50}'), id='rb_white_50', on_click=callback_button.select_roller_fabric),
             Button(Format('{fabric_beige_50}'), id='rb_beige_50', on_click=callback_button.select_roller_fabric),
             Button(Format('{fabric_brown_50}'), id='rb_brown_50', on_click=callback_button.select_roller_fabric),
@@ -112,7 +111,7 @@ roller_blind_dialog = Dialog(
     ),
 
     Window(Format('{total_cost_roller_blind_text}'),
-            Button(Format('{add_to_cart}'), id='add_roller_blind_to_cart', on_click=callback_button.add_roller_blind_to_cart),
+            Button(Format('{add_to_cart}'), id='add_roller_blind_to_cart', on_click=callback_button.add_roller_blind_to_cart, when='item_not_added'),
             Button(Format('{go_to_cart}'), id='go_to_cart_after_roller_blind', on_click=callback_button.go_to_cart, when='item_added'),
         getter=getter_dialog.get_roller_blind_cart_and_cost,
         state=states.Roller_blindSG.total_cost_cart

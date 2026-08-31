@@ -33,6 +33,10 @@ async def main():
     logger.info('Бот запускается')
 
     config: Config = load_config()
+    logger.info(
+        "Robokassa mode: %s",
+        "TEST" if config.payment.robokassa_is_test else "LIVE",
+    )
 
     session = (
         AiohttpSession(proxy=config.network.proxy_url)
